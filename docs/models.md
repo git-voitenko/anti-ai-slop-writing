@@ -2,19 +2,20 @@
 
 > Источник — `agent-kit/core/models.md`. В репозитории эту таблицу обновляет `kit-sync`.
 
-Решение владельца от 2026-11-19 (прежнее — от 2026-11-03): Fable 5.2 вместо Fable 5.1 (новее и дешевле),
+Решение владельца от 2026-12-16 (прежние — от 2026-11-19 и 2026-11-03): Codex не оплачен и не используется,
+его роли и модели сохранены на возврат. С 2026-11-19: Fable 5.2 вместо Fable 5.1 (новее и дешевле),
 ступени сложности для кода и ревью — и до PR, и в `review-gate`, у обоих вендоров.
-Идентификаторы Codex сверены 2026-11-19 с `~/.codex/models_cache.codex_work_desktop.json`
-(поле `client_version`: `0.167.0`; локальный `codex --version`: `0.169.0`).
-Сверка каталога не гарантирует доступ модели в конкретной сессии.
+Имена `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` и их уровни effort есть во встроенном
+каталоге Codex CLI 0.178.0 (`codex debug models --bundled`, 2026-12-16). Доступ по подписке и живой прогон
+не проверены: Codex не оплачен. Порядок возврата — `agent-kit/docs/architecture.md` §«Спящий путь Codex».
 
 | Роль | Сессия Claude | Сессия Codex |
 | --- | --- | --- |
-| План и архитектура | Fable 5.2 `high` | `gpt-6-astra` `xhigh`; крупная архитектура — `ultra` |
-| Код сложный | Opus 5.5 `high` | `gpt-6.1-sol` `high` |
+| План и архитектура | Fable 5.2 `high` | `gpt-6.3-astra` `xhigh`; крупная архитектура — `ultra` |
+| Код сложный | Opus 5.5 `high` | `gpt-6.2-sol` `high` |
 | Код простой (§«Ступени») | Sonnet 5.5 `high` | `gpt-6.1-terra` `high` |
-| Ревью сложного кода: до PR и `review-gate` | Fable 5.2 `high` (`claude-fable-5-2`) | `gpt-6-astra` `xhigh` |
-| Ревью простого кода: до PR и `review-gate --tier light` | Opus 5.5 `high` (`claude-opus-5-5`) | `gpt-6.1-sol` `high` |
+| Ревью сложного кода: до PR и `review-gate` | Fable 5.2 `high` (`claude-fable-5-2`) | `gpt-6.3-astra` `xhigh` |
+| Ревью простого кода: до PR и `review-gate --tier light` | Opus 5.5 `high` (`claude-opus-5-5`) | `gpt-6.2-sol` `high` |
 | Тесты | Haiku 5.5 | `gpt-6-luna` `medium` |
 | Рутина без глубокого рассуждения: сбор информации, сравнения, перемещения и переносы | Sonnet 5.5 `medium` | `gpt-6.1-terra` `medium` |
 

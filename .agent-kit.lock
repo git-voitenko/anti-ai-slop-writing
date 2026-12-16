@@ -2,7 +2,7 @@
   "blocks": {
     ".gitignore": "134d48c3ad3c7ac3f81a9098e54f0d38ca8851225081b7e884ae63ad325f245c"
   },
-  "core_sha256": "06b8a7e7d5e0bb97935c20cf70ba2cd1306de8a8b3926447597e0482d2e36327",
+  "core_sha256": "53ac245a8ed2654acfd67158419a2e3742113f24376dfec77693e54a9b9d0e23",
   "files": {
     ".agents/skills/linear/SKILL.md": "a2c26ae1b5f4488e3a96fee5cdeb3ab032a034bc4bba7f1f94c3cc30cc5e22d7",
     ".agents/skills/linear/references/templates.md": "ab8bcc26f07c081c51be1dcdaee90babcf8601dff88cdde43a9e8b03f9c40472",
@@ -16,13 +16,13 @@
     ".github/workflows/verify.yml": "f6b5adc5eee986c57b35c40bfed05f2b4ac835b7c6cf611662b457df1700d45b",
     "CLAUDE.md": "4cd08e2186e6357a51a646d8fbd5c9402d8c595acf9904b96fe9c5778c32d1ea",
     "docs/code-style.md": "edd36086f9be0634c320403a1682f75ec15213c53b6ee8619165bef77625cf6d",
-    "docs/models.md": "cf5d75be4fb4d608734d5bcb59fbbf3a8dbaf6dc384c3b52c9795a3cef67cf1e",
+    "docs/models.md": "d76d334d8f71b4437518ab7b36c6754091229e4042fa5987776859f67be481d7",
     "hooks/pre-commit": "dc4b3b825e5c34ebd8e64d4d09a1d883cfcf1df8678b0aafb46652c450755282",
     "hooks/pre-push": "e4592caa96183f0d1d47b8c14420acf37b46bbc747980154f5eb29622197fa02",
     "tools/hooks-install.sh": "1dfa48f5f6e78e43f5eec07733d59ddfdb9471754824d0b3e274f5c08e6e0c6e",
     "tools/kit-check.sh": "c914a6b80d9c39d16ddca2c7a8fe54d7aa127cd673c84f2d8a285f7d14a79a07"
   },
   "profile": "node",
-  "source_sha": "4f8366b49c6ea816ed50f894438c81070605477a",
-  "version": "1.0.22"
+  "source_sha": "027a9df4bcd2feefb835ad0e28f3ce1a34978fc9",
+  "version": "1.0.23"
 }
