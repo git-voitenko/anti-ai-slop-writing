@@ -2,7 +2,7 @@
   "blocks": {
     ".gitignore": "134d48c3ad3c7ac3f81a9098e54f0d38ca8851225081b7e884ae63ad325f245c"
   },
-  "core_sha256": "f4037df9a6e167b3cf514710f49e5d91e39a2be05a3b4565e1528b7dea307d7f",
+  "core_sha256": "db99bc7c70575d8d4f378922b29f4204b7b4d7f7612ad0cfcee62195a30d954e",
   "files": {
     ".agents/skills/linear/SKILL.md": "a2c26ae1b5f4488e3a96fee5cdeb3ab032a034bc4bba7f1f94c3cc30cc5e22d7",
     ".agents/skills/linear/references/templates.md": "ab8bcc26f07c081c51be1dcdaee90babcf8601dff88cdde43a9e8b03f9c40472",
@@ -23,6 +23,6 @@
     "tools/kit-check.sh": "c914a6b80d9c39d16ddca2c7a8fe54d7aa127cd673c84f2d8a285f7d14a79a07"
   },
   "profile": "node",
-  "source_sha": "2c2c5ccd09d351dff1d64089e3c104ef1624ffcf",
-  "version": "1.0.24"
+  "source_sha": "e13f643a84b40ea82cc8c0573779fd72846d53ba",
+  "version": "1.0.25"
 }
