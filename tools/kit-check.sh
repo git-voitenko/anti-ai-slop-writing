@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # tools/kit-check.sh — offline drift check of agent-kit managed files, AGENTS.md core block and .agent-kit.lock.
-# Entry: bash tools/kit-check.sh [repo]; first step of tools/verify.sh; spec — agent-kit docs/architecture.md §kit-check.
+# Entry: bash tools/kit-check.sh [--specs] [repo]; first step of tools/verify.sh; spec — agent-kit docs/architecture.md §kit-check.
 set -euo pipefail
 command -v python3 >/dev/null 2>&1 || { echo "kit-check: SKIP(python3): python3 not found"; exit 77; }
+MODE=check
+if [ "${1:-}" = "--specs" ]; then MODE=specs; shift; fi
 ROOT="$(git -C "${1:-.}" rev-parse --show-toplevel)"
-exec python3 - "$ROOT" <<'PY'
+exec python3 - "$ROOT" "$MODE" <<'PY'
 import hashlib, json, os, posixpath, re, subprocess, sys
 
-ROOT = sys.argv[1]
+ROOT, MODE = sys.argv[1:3]
 LOCK = ".agent-kit.lock"
 # Every profile carries these; dropping one from the lock is drift (agent-kit standard-contract).
 REQUIRED = [
     "CLAUDE.md", "docs/code-style.md", "docs/models.md",
     ".agents/skills/linear/SKILL.md", ".agents/skills/linear/references/templates.md",
     ".agents/skills/spec/SKILL.md", ".agents/skills/spec/references/template.md",
+    ".agents/skills/spec/references/app-template.md",
     ".agents/skills/verify/SKILL.md", ".claude/skills/linear", ".claude/skills/spec", ".claude/skills/verify",
     ".claude/settings.json", ".claude/rules/code-style.md", ".codex/config.toml",
     "tools/kit-check.sh", "tools/hooks-install.sh",
@@ -36,14 +39,30 @@ SPEC_FIELDS = ["Статус", "Утверждена", "Задача", "План
 SPEC_CRITERIA = "Критерии приёмки"
 SPEC_SECTIONS = ["Зачем и для кого", "Сценарии", "Не делаем", SPEC_CRITERIA,
                  "Ограничения и связанные доки", "Открытые вопросы", "Изменения"]
-SPEC_FIELD_RE = re.compile(r"^- (%s):(.*)$" % "|".join(SPEC_FIELDS))
+APP_FIELD = "Приложение"
+MAIN_STATUSES = ["черновик", "утверждена", "заменена"]
+MAIN_FIELDS = ["Статус", "Утверждена", "Задача"]
+FUNCTIONS = "Функции"
+MAIN_SECTIONS = ["Зачем и для кого", "Главные сценарии", "Первая версия", "Не делаем", SPEC_CRITERIA,
+                 FUNCTIONS, "Связанные доки и ADR", "Открытые вопросы", "Изменения"]
+FUNCTIONS_HEADER = ["Функция", "Что делает", "Спека или документ"]
+NO_VALUE = ("", "—")
+PLANNED, IN_WORK, DONE, UNKNOWN = "задумано", "в работе", "готово", "не определено"
+SPEC_FIELD_RE = re.compile(r"^- (%s):(.*)$" % "|".join(SPEC_FIELDS + [APP_FIELD]))
 CRITERION_RE = re.compile(r"^ {0,3}\|\s*КП-([0-9]+)\s*\|")
 # The lookbehind leaves out URLs and paths of other repositories.
 DOC_LINK_RE = r"(?<![\w/.-])%s/[^\s`,;()\[\]]+\.md"
-SPEC_MARK_RE = re.compile(r"^(# Спека\b|- Статус:)")
+MAIN_MARK_RE = re.compile(r"^# Главная спека\b")
+MAIN_TITLE_RE = re.compile(r"^# Главная спека · (\S.*?) — \S")
+SPEC_MARK_RE = re.compile(r"^(# Спека\b|# Главная спека\b|- Статус:)")
 # A plan may write the line as a list item, a task item or in bold; four spaces of indent are code.
 PLAN_SPEC_LINE_RE = re.compile(r"^ {0,3}(?:[-*+] +(?:\[[ xX]\] +)?)?(?:\*\*)?Спека(?:\*\*)?:(?:\*\*)? ")
 SPEC_LINK_RE, PLAN_LINK_RE = re.compile(DOC_LINK_RE % SPECS_DIR), re.compile(DOC_LINK_RE % PLANS_DIR)
+# In code spans, Markdown links and prose alike; the lookbehinds leave out URLs, other repositories and `<rev>:<path>`.
+PROSE_LINK_RE = re.compile(r"(?<![\w/.-])(?<!\w:)(docs/(?:(?:specs|plans|adr)/[^\s`#|,;()\[\]]+?|adr)\.md)(?![\w/-]|\.\w)")
+PLACEHOLDER_RE = re.compile(r"[<>*…]")
+TABLE_ROW_RE = re.compile(r"^ {0,3}\|")
+TABLE_RULE_RE = re.compile(r":?-+:?")
 GI_BEGIN, GI_END = "# agent-kit:gitignore begin", "# agent-kit:gitignore end"
 problems = []
 
@@ -209,16 +228,26 @@ def read_doc(path):
 
 
 def is_repo_file(path):
-    return ".." not in path.split("/") and os.path.isfile(os.path.join(ROOT, path))
+    return not os.path.isabs(path) and ".." not in path.split("/") and os.path.isfile(os.path.join(ROOT, path))
+
+
+def prose(text):
+    return (line for line, code in outside_fences(text.split("\n")) if not code)
+
+
+def header_lines(text):
+    """Lines above the first section, code blocks ignored."""
+    for line in prose(text):
+        if line.startswith("## "):
+            return
+        yield line
 
 
 def parse_spec(text):
     """(header field -> values, H2 titles, criterion numbers) of a spec, code blocks ignored."""
-    fields, sections, criteria = {name: [] for name in SPEC_FIELDS}, [], []
+    fields, sections, criteria = {name: [] for name in SPEC_FIELDS + [APP_FIELD]}, [], []
     section = None
-    for line, code in outside_fences(text.split("\n")):
-        if code:
-            continue
+    for line in prose(text):
         heading = ATX_RE.match(line)
         if heading:
             section = atx_title(heading) if heading.group(1) == "##" else None
@@ -236,43 +265,161 @@ def parse_spec(text):
 
 def is_spec(text):
     """True for a document in the spec format: its title or its header says so."""
-    for line, code in outside_fences(text.split("\n")):
-        if code:
-            continue
-        if line.startswith("## "):
-            break
-        if SPEC_MARK_RE.match(line):
-            return True
-    return False
+    return any(SPEC_MARK_RE.match(line) for line in header_lines(text))
 
 
-def check_spec(path, text):
-    def report(message):
-        problems.append("specs: %s: %s" % (path, message))
+def is_main_spec(text):
+    return any(MAIN_MARK_RE.match(line) for line in header_lines(text))
 
-    fields, sections, criteria = parse_spec(text)
-    for name in SPEC_FIELDS:
+
+def named_plans(fields):
+    return [link for value in fields["План"] for link in PLAN_LINK_RE.findall(value) if not PLACEHOLDER_RE.search(link)]
+
+
+def named_apps(fields):
+    """Main specs named by the header of a feature spec, as normalized paths."""
+    values = [value.strip("`") for value in fields[APP_FIELD]]
+    return [posixpath.normpath(value) for value in values if value not in NO_VALUE and not PLACEHOLDER_RE.search(value)]
+
+
+def table_cells(line):
+    cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:]]
+    return cells[:-1] if cells and not cells[-1] else cells
+
+
+def functions_table(text):
+    """Rows of the section «Функции», the header row included and the rule row dropped."""
+    rows, section = [], None
+    for line in prose(text):
+        heading = ATX_RE.match(line)
+        if heading:
+            section = atx_title(heading) if heading.group(1) == "##" else None
+        elif section == FUNCTIONS and TABLE_ROW_RE.match(line):
+            rows.append(table_cells(line))
+    return [row for i, row in enumerate(rows) if i != 1 or not all(TABLE_RULE_RE.fullmatch(cell) for cell in row)]
+
+
+def function_target(cell):
+    """Normalized path of the third column without its anchor; None for '—' and a placeholder."""
+    path = cell.strip("`")
+    return None if path in NO_VALUE or PLACEHOLDER_RE.search(path) else posixpath.normpath(path.split("#", 1)[0])
+
+
+def named_functions(text):
+    return [(row[0], function_target(row[2])) for row in functions_table(text)[1:] if len(row) == len(FUNCTIONS_HEADER)]
+
+
+def spec_reporter(path):
+    return lambda message: problems.append("specs: %s: %s" % (path, message))
+
+
+def check_header(report, fields, names, allowed):
+    for name in names:
         if not fields[name]:
             report("header line '- %s:' is missing" % name)
     statuses = fields["Статус"]
     if len(statuses) > 1:
         report("header line '- Статус:' must appear once, found %d" % len(statuses))
     for status in statuses:
-        if status not in SPEC_STATUSES:
-            report("status %r is not one of: %s" % (status, ", ".join(SPEC_STATUSES)))
-    if SPEC_APPROVED & set(statuses) and any(value in ("", "—") for value in fields["Утверждена"]):
+        if status not in allowed:
+            report("status %r is not one of: %s" % (status, ", ".join(allowed)))
+    if SPEC_APPROVED & set(statuses) and any(value in NO_VALUE for value in fields["Утверждена"]):
         report("status '%s' needs a date and source in '- Утверждена:'" % statuses[0])
-    for title in SPEC_SECTIONS:
+
+
+def check_sections(report, sections, criteria, titles):
+    for title in titles:
         if title not in sections:
             report("section '## %s' is missing" % title)
     if SPEC_CRITERIA in sections and not criteria:
         report("section '## %s' has no table row starting with '| КП-<n> |'" % SPEC_CRITERIA)
     for number in sorted({n for n in criteria if criteria.count(n) > 1}):
         report("criterion КП-%d is declared more than once" % number)
-    for value in fields["План"]:
-        for link in PLAN_LINK_RE.findall(value):
-            if not is_repo_file(link):
-                report("plan %s does not exist" % link)
+
+
+def check_links(report, text, checked):
+    """Spec, plan and ADR paths of the text; `checked` holds the links that have a message of their own."""
+    links = {link for line in prose(text) if not INDENTED_CODE_RE.match(line) for link in PROSE_LINK_RE.findall(line)}
+    for link in sorted(links - set(checked)):
+        if not PLACEHOLDER_RE.search(link) and not is_repo_file(link):
+            report("link %s does not exist" % link)
+
+
+def check_spec(path, text):
+    report = spec_reporter(path)
+    fields, sections, criteria = parse_spec(text)
+    check_header(report, fields, SPEC_FIELDS, SPEC_STATUSES)
+    check_sections(report, sections, criteria, SPEC_SECTIONS)
+    plans, apps = named_plans(fields), named_apps(fields)
+    for link in plans:
+        if not is_repo_file(link):
+            report("plan %s does not exist" % link)
+    check_links(report, text, plans + apps)
+
+
+def check_main_title(report, path, text):
+    title = next(line for line in header_lines(text) if MAIN_MARK_RE.match(line))
+    named = MAIN_TITLE_RE.match(title)
+    if not named:
+        report("title must be '# Главная спека · <app> — <one phrase>'")
+    # The file name in the title keeps one main spec per application.
+    elif not PLACEHOLDER_RE.search(named.group(1)) and SPECS_DIR + "/" + named.group(1) + ".md" != path:
+        report("title names %r, the file name must be %s.md" % (named.group(1), named.group(1)))
+
+
+def check_main_spec(path, text, specs):
+    report = spec_reporter(path)
+    check_main_title(report, path, text)
+    fields, sections, criteria = parse_spec(text)
+    check_header(report, fields, MAIN_FIELDS, MAIN_STATUSES)
+    if fields["План"]:
+        report("a main spec has no header line '- План:'")
+    check_sections(report, sections, criteria, MAIN_SECTIONS)
+    present = [title for title in sections if title in MAIN_SECTIONS]
+    if set(present) == set(MAIN_SECTIONS) and present != MAIN_SECTIONS:
+        report("sections must appear once and in this order: %s" % ", ".join(MAIN_SECTIONS))
+    targets = check_functions(report, path, text, specs) if FUNCTIONS in sections else []
+    check_links(report, text, targets)
+
+
+def check_functions(report, path, text, specs):
+    rows = functions_table(text)
+    if not rows or rows[0] != FUNCTIONS_HEADER:
+        report("section '## %s' needs a table with the columns: %s" % (FUNCTIONS, " | ".join(FUNCTIONS_HEADER)))
+        return []
+    if len(rows) == 1:
+        report("section '## %s' has no function row" % FUNCTIONS)
+    targets = []
+    for row in rows[1:]:
+        if len(row) != len(FUNCTIONS_HEADER) or not row[0]:
+            report("function row %r needs a name and %d columns" % (" | ".join(row)[:60], len(FUNCTIONS_HEADER)))
+            continue
+        if row[2] != "—" and not re.fullmatch(r"`[^`]+`", row[2]):
+            report("function %r: the last column must be one path in backticks or '—'" % row[0])
+            continue
+        target = function_target(row[2])
+        if target is None:
+            continue
+        targets += [target, row[2].strip("`").split("#", 1)[0]]
+        if not is_repo_file(target):
+            report("function %r: %s does not exist" % (row[0], target))
+        elif target in specs and is_main_spec(specs[target]):
+            report("function %r: %s is a main spec, not a feature spec" % (row[0], target))
+        elif target in specs:
+            for app in named_apps(parse_spec(specs[target])[0]):
+                if app != path:
+                    report("function %r: %s names another main spec: %s" % (row[0], target, app))
+    return targets
+
+
+def check_app_links(path, text, specs):
+    """A feature spec that names its main spec must be named back (docs/specs/app-spec.md КП-4)."""
+    report = spec_reporter(path)
+    for app in named_apps(parse_spec(text)[0]):
+        if app not in specs or not is_main_spec(specs[app]):
+            report("main spec %s does not exist" % app)
+        elif path not in {target for _, target in named_functions(specs[app])}:
+            report("main spec %s does not name this spec in '## %s'" % (app, FUNCTIONS))
 
 
 def check_plan_links():
@@ -316,18 +463,18 @@ def check_nested_specs(base, linked):
                 problems.append("specs: %s: a spec lives directly in %s, not in a subdirectory" % (path, SPECS_DIR))
 
 
-def check_specs():
-    """Number of specs checked; format — agent-kit core/skills/spec/references/template.md."""
+def load_specs():
+    """Path -> text of every readable document in the spec format or named by a plan."""
     base = os.path.join(ROOT, SPECS_DIR)
     # Plans are checked without docs/specs too: deleting the last spec must not hide a dangling link.
     linked = check_plan_links()
     if not os.path.lexists(base):
-        return 0
+        return {}
     if os.path.islink(base) or not os.path.isdir(base):
         problems.append("specs: %s is not a regular directory" % SPECS_DIR)
-        return 0
+        return {}
     check_nested_specs(base, linked)
-    checked = 0
+    specs = {}
     for name in sorted(name for name in os.listdir(base) if name.endswith(".md")):
         path = SPECS_DIR + "/" + name
         full = os.path.join(ROOT, path)
@@ -339,13 +486,71 @@ def check_specs():
         # A document that predates the format and that no plan names stays as it is (docs/specs/feature-specs.md).
         if path not in linked and not is_spec(raw.decode("utf-8", "replace")):
             continue
-        checked += 1
         if not SPEC_NAME_RE.fullmatch(name):
             problems.append("specs: %s: file name must be <slug>.md with slug [a-z0-9][a-z0-9.-]*" % path)
         text = read_doc(path)
         if text is not None:
+            specs[path] = text
+    return specs
+
+
+def check_specs():
+    """Number of specs checked; formats — agent-kit core/skills/spec/references/."""
+    specs = load_specs()
+    for path, text in specs.items():
+        if is_main_spec(text):
+            check_main_spec(path, text, specs)
+        else:
             check_spec(path, text)
-    return checked
+            check_app_links(path, text, specs)
+    return len(specs)
+
+
+def function_state(target, specs):
+    """(state, note) of a function by its link; None hides it (docs/specs/app-spec.md КП-3)."""
+    if target is None:
+        return PLANNED, ""
+    if not is_repo_file(target):
+        return UNKNOWN, "файла нет"
+    if target not in specs:
+        return DONE, "без спеки"
+    fields = parse_spec(specs[target])[0]
+    status = fields["Статус"][0] if len(fields["Статус"]) == 1 else None
+    if status == "заменена":
+        return None
+    if status == "утверждена" and named_plans(fields):
+        return IN_WORK, ""
+    state = {"черновик": PLANNED, "утверждена": PLANNED, "выполнена": DONE}.get(status)
+    return (state, "") if state else (UNKNOWN, "статус не из списка")
+
+
+def print_main_spec(path, text, specs):
+    status = ", ".join(parse_spec(text)[0]["Статус"]) or "без статуса"
+    print("Главная спека %s (%s)" % (path, status))
+    groups = {PLANNED: [], IN_WORK: [], DONE: [], UNKNOWN: []}
+    for name, target in named_functions(text):
+        found = function_state(target, specs)
+        if found:
+            state, note = found
+            groups[state].append(name + (" — " + target if target else "") + (" (%s)" % note if note else ""))
+    for state, lines in groups.items():
+        if lines or state != UNKNOWN:
+            print("  %s: %d" % (state, len(lines)))
+            print("".join("    - %s\n" % line for line in lines), end="")
+
+
+def print_specs():
+    specs = load_specs()
+    main_specs = {path: text for path, text in specs.items() if is_main_spec(text)}
+    named = {target for text in main_specs.values() for _, target in named_functions(text)}
+    loose = ", ".join(path for path in specs if path not in main_specs and path not in named) or "нет"
+    if not main_specs:
+        print("Главных спек нет; спеки функций: %s" % loose)
+        return 0
+    for path, text in main_specs.items():
+        print_main_spec(path, text, specs)
+    print("Спеки функций вне главных спек: %s" % loose)
+    return 0
 
 
 def check_history(lock):
@@ -409,5 +614,8 @@ def main():
     return 0
 
 
-sys.exit(main())
+if MODE == "specs":
+    # Cyrillic output must survive the locale C.
+    sys.stdout = open(sys.stdout.fileno(), "w", encoding="utf-8", closefd=False)
+sys.exit(print_specs() if MODE == "specs" else main())
 PY

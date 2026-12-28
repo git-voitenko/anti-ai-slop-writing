@@ -2,12 +2,13 @@
   "blocks": {
     ".gitignore": "134d48c3ad3c7ac3f81a9098e54f0d38ca8851225081b7e884ae63ad325f245c"
   },
-  "core_sha256": "b5962abf06c534797e68c0bb8433afeffb69686b100661d7ed0360c97bc92679",
+  "core_sha256": "9262aa4e0d49532535f7bf38ffa685463f68681e7ca601840d14339b1658239d",
   "files": {
     ".agents/skills/linear/SKILL.md": "a2c26ae1b5f4488e3a96fee5cdeb3ab032a034bc4bba7f1f94c3cc30cc5e22d7",
     ".agents/skills/linear/references/templates.md": "3d31ca6609743d7108a253c543df926e2541cd1e2d0f371315976eba7000ea55",
-    ".agents/skills/spec/SKILL.md": "c51167038d3d1fb3284298212b02b63cb03861b84f44bc6477ad137c13331ea6",
-    ".agents/skills/spec/references/template.md": "afb796734848b75a31b834b0bc93cb7d4e8a4b7656c15b0e7b3bd8c58d49ab9b",
+    ".agents/skills/spec/SKILL.md": "3da54a75b6f5f4c90bd6cbfb86de3fd09b313ed22f67a5be426cd5ba63293ca7",
+    ".agents/skills/spec/references/app-template.md": "a58476a7bc4baa92a038502a6d44928e39af747fff192e9395c3268cc44395b5",
+    ".agents/skills/spec/references/template.md": "ceada2fd91cb532478fc97a6d953fd8c5b2c442e8e5e68a600a5c18c76753e62",
     ".agents/skills/verify/SKILL.md": "63da72f73c66aae26bd86e306b604f10508bc60b8a051aff3159fa7312991b57",
     ".claude/rules/code-style.md": "d23609d4bad73d640deede5a5384ee894e9499577d3ff4940d2e074f0ca33325",
     ".claude/settings.json": "900151e345bbf0cfbb55b50f140c11cedd1716a2590b523c62f1a66c21e5c10b",
@@ -23,9 +24,9 @@
     "hooks/pre-commit": "dc4b3b825e5c34ebd8e64d4d09a1d883cfcf1df8678b0aafb46652c450755282",
     "hooks/pre-push": "e4592caa96183f0d1d47b8c14420acf37b46bbc747980154f5eb29622197fa02",
     "tools/hooks-install.sh": "1dfa48f5f6e78e43f5eec07733d59ddfdb9471754824d0b3e274f5c08e6e0c6e",
-    "tools/kit-check.sh": "7200da8aec47e752d1a2d150ba3b58dc9fee21d89bcda3bf4128cd42b443eae9"
+    "tools/kit-check.sh": "a7b13758b0b117fed4e8884d9b7142d73dc8a093c05bc5634ccf146a898f1b2d"
   },
   "profile": "node",
-  "source_sha": "69b5fbc2689a0524cf3d9ca9d1bfd269c5f072f1",
-  "version": "1.0.30"
+  "source_sha": "a49cf5033ac7a636c8a258fd2d3d6a1472590755",
+  "version": "1.0.31"
 }
