@@ -18,7 +18,9 @@ standard library, and the tests run on `node:test`.
 ## Adding a banned word or phrase
 
 Everything lives in `references/<lang>/banned.md`. The detector parses that file
-at runtime, so a markdown edit is the whole change.
+at runtime, so the detector needs no code change. The repository also ships a copy
+of the skill under `skills/`, and the counts in README are checked, so finish with
+the commands below.
 
 Vocabulary goes in the comma-separated list under the vocabulary heading.
 Phrases and openers are one bullet each. Four things the parser understands:
@@ -49,16 +51,23 @@ Three rules of thumb before you add an entry:
 After the edit:
 
 ```bash
-npm run stats     # confirms the entry parsed
-npm test
+npm run stats               # confirms the entry parsed and prints the new counts
+npm run sync:codex-plugin   # refreshes the copy under skills/
+npm run check
 ```
+
+If the counts changed, update the table in README by hand, together with the
+"entries per language" range below it when the smallest or largest total moved.
+`npm run stats` only prints the numbers. Never edit `skills/` by hand. The same
+sync step is needed after any change to `SKILL.md` or `references/`.
 
 ## Adding a rewrite pair
 
 `references/<lang>/patterns.md` holds before/after pairs. Copy the existing
 heading format, keep the "after" concrete, and do not invent a fact to make the
 rewrite look better – a fabricated specific is the defect this skill exists to
-prevent.
+prevent. A new numbered pair changes the rewrite count in the README table, so run
+the same commands as after a banned entry.
 
 ## Changing the detector
 
@@ -81,9 +90,9 @@ Severity conventions:
 
 See [docs/adding-a-language.md](docs/adding-a-language.md). Short version:
 create `references/<lang>/` with the same three modules, add a routing line to
-`SKILL.md`, add a slop fixture and a human fixture, register the language in
-`detector/index.js`. Structural rules that need language data (clause starters,
-verbal-noun endings) live in `detector/rules/structural.js`.
+`SKILL.md`, add a slop fixture and a human fixture, register the language in the
+detector, tests and scripts, then sync the copy under `skills/`. The linked page
+lists every file.
 
 ## Before you open the pull request
 
@@ -91,22 +100,25 @@ verbal-noun endings) live in `detector/rules/structural.js`.
 npm run check
 ```
 
-That runs the tests, validates the skill structure, and re-checks the
-documentation against the budget in [PROOF.md](PROOF.md). If you edited README
+That runs the tests, validates the skill structure, compares the copy under
+`skills/` with its sources, and re-checks the documentation against the budget in
+[PROOF.md](PROOF.md). If you edited README
 or docs and the self-scan went over budget, fix the prose rather than raising
 the number. Raising it deliberately is fine when the added text genuinely earns
 it, but the commit should say why.
 
 The validator also keeps the documentation honest about itself. It compares the
 counts table in README against the reference files, so adding a banned entry
-without running `npm run stats` fails the build. It resolves every relative link
+without updating the table fails the build. It resolves every relative link
 in README, CONTRIBUTING and docs. And it rejects any line telling a reader to
 install `aislop` through npm. That name belongs to an unrelated package, and
 this project installs from the repository.
 
-Update `CHANGELOG.md` under `## [Unreleased]`. Version numbers live in three
-places (`SKILL.md`, `package.json`, `CHANGELOG.md`) and the validator fails if
-they disagree, so a release bumps all three together.
+Update `CHANGELOG.md` under `## [Unreleased]`. A release bumps the version in
+`SKILL.md`, `package.json`, `CHANGELOG.md` and `.codex-plugin/plugin.json`
+together, and `package-lock.json` follows `package.json`. The validator fails if
+the first three disagree. It reads neither `plugin.json` nor the lock file, so
+check those by hand.
 
 ## How a pull request lands
 

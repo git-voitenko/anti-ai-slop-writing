@@ -1,7 +1,8 @@
 # Adding a language
 
-A fourth language is five files and one routing line. Nothing in the existing
-modules changes.
+A fourth language is five new files, one routing line in `SKILL.md`, and
+registration in the existing detector, test and script files. The modules of the
+other languages under `references/` stay as they are.
 
 The order below matters: write the short runtime module first, then add the
 detector sources and fixtures. The skill is useful without the linter; the
@@ -46,6 +47,10 @@ One line in the language-routing list, shaped like the existing ones:
 That is the whole runtime change. `npm run lint:skill` checks that the link
 resolves; the detector still discovers `banned.md` through its language list.
 
+The line counts against the word budget: `SKILL.md` plus any one `rules.md` must
+stay within the limit in `scripts/validate-skill.js`. `npm run stats` shows the
+margin, which may be zero, so expect to tighten `SKILL.md` to make room.
+
 ## 3. Add fixtures
 
 ```
@@ -80,9 +85,30 @@ just X" construction. If the language uses dashes grammatically, extend
 
 `detector/lib/morphology.js`: inflected languages need their endings in
 `INFINITIVE_ENDINGS` and their alphabet in `CYRILLIC_ENDING` (or a new
-equivalent). For an analytic language, `morph: false` is the honest setting.
+equivalent). Latin-script words get English suffixes, and
+`detector/rules/lexical.js` turns morphology off only for multi-word English
+phrases. Check that this suits a new Latin-script language.
 
-## 5. Check both directions
+## 5. Register with the scripts and sync
+
+`scripts/validate-skill.js`: add the code to `LANGUAGES`, and the English name of
+the language to `NAMES`, which maps README rows to codes. The validator then
+requires all three modules, at least 50 parsed entries with each of the three
+kinds in `banned.md`, and a matching README row.
+
+`scripts/stats.js`: add the code to `LANGUAGES`.
+
+`README.md`: add a row to the counts table and update the "entries per language"
+range. `npm run stats` prints the numbers.
+
+Then copy `SKILL.md` and `references/` into the packaged skill. Do not edit
+`skills/` by hand.
+
+```bash
+npm run sync:codex-plugin
+```
+
+## 6. Check both directions
 
 ```bash
 npm run check
