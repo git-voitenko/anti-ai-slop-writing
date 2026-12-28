@@ -23,9 +23,9 @@
     "hooks/pre-commit": "dc4b3b825e5c34ebd8e64d4d09a1d883cfcf1df8678b0aafb46652c450755282",
     "hooks/pre-push": "e4592caa96183f0d1d47b8c14420acf37b46bbc747980154f5eb29622197fa02",
     "tools/hooks-install.sh": "1dfa48f5f6e78e43f5eec07733d59ddfdb9471754824d0b3e274f5c08e6e0c6e",
-    "tools/kit-check.sh": "325c1eb835001308c15c643c68850a26dff1f7bbac7293e2bf70f47883df0618"
+    "tools/kit-check.sh": "2bb179ca32cca2aeb0abccb0c42c665640b60d94e42ff57d68e67e7ee319856b"
   },
   "profile": "node",
-  "source_sha": "30192e09d8865df8d8faf3fca5e56fa71c81f45c",
-  "version": "1.0.27"
+  "source_sha": "6a580b2ffad8bb21a4231708a3b9d0f2a08f6f8a",
+  "version": "1.0.28"
 }
