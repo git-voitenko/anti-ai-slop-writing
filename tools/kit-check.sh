@@ -5,7 +5,7 @@ set -euo pipefail
 command -v python3 >/dev/null 2>&1 || { echo "kit-check: SKIP(python3): python3 not found"; exit 77; }
 ROOT="$(git -C "${1:-.}" rev-parse --show-toplevel)"
 exec python3 - "$ROOT" <<'PY'
-import hashlib, json, os, re, subprocess, sys
+import hashlib, json, os, posixpath, re, subprocess, sys
 
 ROOT = sys.argv[1]
 LOCK = ".agent-kit.lock"
@@ -41,6 +41,8 @@ CRITERION_RE = re.compile(r"^ {0,3}\|\s*КП-([0-9]+)\s*\|")
 # The lookbehind leaves out URLs and paths of other repositories.
 DOC_LINK_RE = r"(?<![\w/.-])%s/[^\s`,;()\[\]]+\.md"
 SPEC_MARK_RE = re.compile(r"^(# Спека\b|- Статус:)")
+# A plan may write the line as a list item, a task item or in bold.
+PLAN_SPEC_LINE_RE = re.compile(r"^\s*(?:[-*+] +(?:\[[ xX]\] +)?)?(?:\*\*)?Спека(?:\*\*)?:(?:\*\*)? ")
 SPEC_LINK_RE, PLAN_LINK_RE = re.compile(DOC_LINK_RE % SPECS_DIR), re.compile(DOC_LINK_RE % PLANS_DIR)
 GI_BEGIN, GI_END = "# agent-kit:gitignore begin", "# agent-kit:gitignore end"
 problems = []
@@ -285,13 +287,33 @@ def check_plan_links():
         with open(os.path.join(ROOT, path), "rb") as fh:
             text = fh.read().decode("utf-8", "replace")
         for line, code in outside_fences(text.split("\n")):
-            if code or not line.startswith("Спека: "):
+            if code or not PLAN_SPEC_LINE_RE.match(line):
                 continue
             for link in SPEC_LINK_RE.findall(line):
-                linked.add(link)
                 if not is_repo_file(link):
                     problems.append("specs: %s: spec %s does not exist" % (path, link))
+                    continue
+                # 'docs/specs/./x.md' names the same document as 'docs/specs/x.md'.
+                linked.add(posixpath.normpath(link))
     return linked
+
+
+def check_nested_specs(base, linked):
+    """A spec in a subdirectory has no address for the PR line `Спека:` (docs/specs/feature-specs.md КП-6)."""
+    for folder, dirs, names in os.walk(base):
+        dirs.sort()
+        if folder == base:
+            continue
+        for name in sorted(name for name in names if name.endswith(".md")):
+            full = os.path.join(folder, name)
+            path = os.path.relpath(full, ROOT).replace(os.sep, "/")
+            if os.path.islink(full) or not os.path.isfile(full):
+                text = ""
+            else:
+                with open(full, "rb") as fh:
+                    text = fh.read().decode("utf-8", "replace")
+            if path in linked or is_spec(text):
+                problems.append("specs: %s: a spec lives directly in %s, not in a subdirectory" % (path, SPECS_DIR))
 
 
 def check_specs():
@@ -304,6 +326,7 @@ def check_specs():
     if os.path.islink(base) or not os.path.isdir(base):
         problems.append("specs: %s is not a regular directory" % SPECS_DIR)
         return 0
+    check_nested_specs(base, linked)
     checked = 0
     for name in sorted(name for name in os.listdir(base) if name.endswith(".md")):
         path = SPECS_DIR + "/" + name
