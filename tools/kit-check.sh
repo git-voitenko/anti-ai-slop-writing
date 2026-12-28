@@ -40,6 +40,7 @@ SPEC_FIELD_RE = re.compile(r"^- (%s):(.*)$" % "|".join(SPEC_FIELDS))
 CRITERION_RE = re.compile(r"^ {0,3}\|\s*КП-([0-9]+)\s*\|")
 # The lookbehind leaves out URLs and paths of other repositories.
 DOC_LINK_RE = r"(?<![\w/.-])%s/[^\s`,;()\[\]]+\.md"
+SPEC_MARK_RE = re.compile(r"^(# Спека\b|- Статус:)")
 SPEC_LINK_RE, PLAN_LINK_RE = re.compile(DOC_LINK_RE % SPECS_DIR), re.compile(DOC_LINK_RE % PLANS_DIR)
 GI_BEGIN, GI_END = "# agent-kit:gitignore begin", "# agent-kit:gitignore end"
 problems = []
@@ -233,8 +234,14 @@ def parse_spec(text):
 
 def is_spec(text):
     """True for a document in the spec format: its title or its header says so."""
-    header = re.split(r"^## ", text, maxsplit=1, flags=re.M)[0]
-    return bool(re.search(r"^(# Спека\b|- Статус:)", header, re.M))
+    for line, code in outside_fences(text.split("\n")):
+        if code:
+            continue
+        if line.startswith("## "):
+            break
+        if SPEC_MARK_RE.match(line):
+            return True
+    return False
 
 
 def check_spec(path, text):
@@ -267,27 +274,31 @@ def check_spec(path, text):
 
 
 def check_plan_links():
+    """Spec paths named by the plans: a named document is a spec whatever its form."""
+    linked = set()
     plans = os.path.join(ROOT, PLANS_DIR)
     for name in sorted(os.listdir(plans)) if os.path.isdir(plans) else []:
         path = PLANS_DIR + "/" + name
         if not name.endswith(".md") or not is_repo_file(path):
             continue
-        # Only the `Спека:` line matters here: an old plan in another encoding stays green.
+        # Only the spec line of a plan matters here: an old plan in another encoding stays green.
         with open(os.path.join(ROOT, path), "rb") as fh:
             text = fh.read().decode("utf-8", "replace")
         for line, code in outside_fences(text.split("\n")):
             if code or not line.startswith("Спека: "):
                 continue
             for link in SPEC_LINK_RE.findall(line):
+                linked.add(link)
                 if not is_repo_file(link):
                     problems.append("specs: %s: spec %s does not exist" % (path, link))
+    return linked
 
 
 def check_specs():
     """Number of specs checked; format — agent-kit core/skills/spec/references/template.md."""
     base = os.path.join(ROOT, SPECS_DIR)
     # Plans are checked without docs/specs too: deleting the last spec must not hide a dangling link.
-    check_plan_links()
+    linked = check_plan_links()
     if not os.path.lexists(base):
         return 0
     if os.path.islink(base) or not os.path.isdir(base):
@@ -302,8 +313,8 @@ def check_specs():
             continue
         with open(full, "rb") as fh:
             raw = fh.read()
-        # A document that predates the format is not a spec: it stays as it is (feature-specs «Не делаем»).
-        if not is_spec(raw.decode("utf-8", "replace")):
+        # A document that predates the format and that no plan names stays as it is (docs/specs/feature-specs.md).
+        if path not in linked and not is_spec(raw.decode("utf-8", "replace")):
             continue
         checked += 1
         if not SPEC_NAME_RE.fullmatch(name):
