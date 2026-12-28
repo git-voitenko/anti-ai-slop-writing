@@ -13,7 +13,8 @@ LOCK = ".agent-kit.lock"
 REQUIRED = [
     "CLAUDE.md", "docs/code-style.md", "docs/models.md",
     ".agents/skills/linear/SKILL.md", ".agents/skills/linear/references/templates.md",
-    ".agents/skills/verify/SKILL.md", ".claude/skills/linear", ".claude/skills/verify",
+    ".agents/skills/spec/SKILL.md", ".agents/skills/spec/references/template.md",
+    ".agents/skills/verify/SKILL.md", ".claude/skills/linear", ".claude/skills/spec", ".claude/skills/verify",
     ".claude/settings.json", ".claude/rules/code-style.md", ".codex/config.toml",
     "tools/kit-check.sh", "tools/hooks-install.sh",
     "hooks/pre-commit", "hooks/pre-push", ".github/workflows/verify.yml",
@@ -27,6 +28,19 @@ SETEXT_RE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 LIST_OR_QUOTE_RE = re.compile(r"^\s*([-*+]|\d+[.)])(\s|$)|^\s*>|^\s*\|")
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 INDENTED_CODE_RE = re.compile(r"^    ")
+SPECS_DIR, PLANS_DIR = "docs/specs", "docs/plans"
+SPEC_NAME_RE = re.compile(r"[a-z0-9][a-z0-9.-]*\.md")
+SPEC_STATUSES = ["черновик", "утверждена", "выполнена", "заменена"]
+SPEC_APPROVED = {"утверждена", "выполнена"}
+SPEC_FIELDS = ["Статус", "Утверждена", "Задача", "План"]
+SPEC_CRITERIA = "Критерии приёмки"
+SPEC_SECTIONS = ["Зачем и для кого", "Сценарии", "Не делаем", SPEC_CRITERIA,
+                 "Ограничения и связанные доки", "Открытые вопросы", "Изменения"]
+SPEC_FIELD_RE = re.compile(r"^- (%s):(.*)$" % "|".join(SPEC_FIELDS))
+CRITERION_RE = re.compile(r"^ {0,3}\|\s*КП-([0-9]+)\s*\|")
+# The lookbehind leaves out URLs and paths of other repositories.
+DOC_LINK_RE = r"(?<![\w/.-])%s/[^\s`,;()\[\]]+\.md"
+SPEC_LINK_RE, PLAN_LINK_RE = re.compile(DOC_LINK_RE % SPECS_DIR), re.compile(DOC_LINK_RE % PLANS_DIR)
 GI_BEGIN, GI_END = "# agent-kit:gitignore begin", "# agent-kit:gitignore end"
 problems = []
 
@@ -183,6 +197,123 @@ def check_gitignore(lock):
         problems.append(".gitignore: agent-kit block differs from the lock")
 
 
+def read_doc(path):
+    try:
+        return read_text(path)
+    except UnicodeDecodeError:
+        problems.append("specs: %s: not valid UTF-8" % path)
+        return None
+
+
+def is_repo_file(path):
+    return ".." not in path.split("/") and os.path.isfile(os.path.join(ROOT, path))
+
+
+def parse_spec(text):
+    """(header field -> values, H2 titles, criterion numbers) of a spec, code blocks ignored."""
+    fields, sections, criteria = {name: [] for name in SPEC_FIELDS}, [], []
+    section = None
+    for line, code in outside_fences(text.split("\n")):
+        if code:
+            continue
+        heading = ATX_RE.match(line)
+        if heading:
+            section = atx_title(heading) if heading.group(1) == "##" else None
+            if section is not None:
+                sections.append(section)
+            continue
+        field = None if sections else SPEC_FIELD_RE.match(line)
+        if field:
+            fields[field.group(1)].append(field.group(2).strip())
+        criterion = CRITERION_RE.match(line) if section == SPEC_CRITERIA else None
+        if criterion:
+            criteria.append(int(criterion.group(1)))
+    return fields, sections, criteria
+
+
+def is_spec(text):
+    """True for a document in the spec format: its title or its header says so."""
+    header = re.split(r"^## ", text, maxsplit=1, flags=re.M)[0]
+    return bool(re.search(r"^(# Спека\b|- Статус:)", header, re.M))
+
+
+def check_spec(path, text):
+    def report(message):
+        problems.append("specs: %s: %s" % (path, message))
+
+    fields, sections, criteria = parse_spec(text)
+    for name in SPEC_FIELDS:
+        if not fields[name]:
+            report("header line '- %s:' is missing" % name)
+    statuses = fields["Статус"]
+    if len(statuses) > 1:
+        report("header line '- Статус:' must appear once, found %d" % len(statuses))
+    for status in statuses:
+        if status not in SPEC_STATUSES:
+            report("status %r is not one of: %s" % (status, ", ".join(SPEC_STATUSES)))
+    if SPEC_APPROVED & set(statuses) and any(value in ("", "—") for value in fields["Утверждена"]):
+        report("status '%s' needs a date and source in '- Утверждена:'" % statuses[0])
+    for title in SPEC_SECTIONS:
+        if title not in sections:
+            report("section '## %s' is missing" % title)
+    if SPEC_CRITERIA in sections and not criteria:
+        report("section '## %s' has no table row starting with '| КП-<n> |'" % SPEC_CRITERIA)
+    for number in sorted({n for n in criteria if criteria.count(n) > 1}):
+        report("criterion КП-%d is declared more than once" % number)
+    for value in fields["План"]:
+        for link in PLAN_LINK_RE.findall(value):
+            if not is_repo_file(link):
+                report("plan %s does not exist" % link)
+
+
+def check_plan_links():
+    plans = os.path.join(ROOT, PLANS_DIR)
+    for name in sorted(os.listdir(plans)) if os.path.isdir(plans) else []:
+        path = PLANS_DIR + "/" + name
+        if not name.endswith(".md") or not is_repo_file(path):
+            continue
+        # Only the `Спека:` line matters here: an old plan in another encoding stays green.
+        with open(os.path.join(ROOT, path), "rb") as fh:
+            text = fh.read().decode("utf-8", "replace")
+        for line, code in outside_fences(text.split("\n")):
+            if code or not line.startswith("Спека: "):
+                continue
+            for link in SPEC_LINK_RE.findall(line):
+                if not is_repo_file(link):
+                    problems.append("specs: %s: spec %s does not exist" % (path, link))
+
+
+def check_specs():
+    """Number of specs checked; format — agent-kit core/skills/spec/references/template.md."""
+    base = os.path.join(ROOT, SPECS_DIR)
+    # Plans are checked without docs/specs too: deleting the last spec must not hide a dangling link.
+    check_plan_links()
+    if not os.path.lexists(base):
+        return 0
+    if os.path.islink(base) or not os.path.isdir(base):
+        problems.append("specs: %s is not a regular directory" % SPECS_DIR)
+        return 0
+    checked = 0
+    for name in sorted(name for name in os.listdir(base) if name.endswith(".md")):
+        path = SPECS_DIR + "/" + name
+        full = os.path.join(ROOT, path)
+        if os.path.islink(full) or not is_repo_file(path):
+            problems.append("specs: %s: not a regular file" % path)
+            continue
+        with open(full, "rb") as fh:
+            raw = fh.read()
+        # A document that predates the format is not a spec: it stays as it is (feature-specs «Не делаем»).
+        if not is_spec(raw.decode("utf-8", "replace")):
+            continue
+        checked += 1
+        if not SPEC_NAME_RE.fullmatch(name):
+            problems.append("specs: %s: file name must be <slug>.md with slug [a-z0-9][a-z0-9.-]*" % path)
+        text = read_doc(path)
+        if text is not None:
+            check_spec(path, text)
+    return checked
+
+
 def check_history(lock):
     if os.environ.get("KIT_CHECK_NO_HISTORY") == "1":
         return "history: skipped (KIT_CHECK_NO_HISTORY=1)"
@@ -233,13 +364,14 @@ def main():
     if parts:
         check_project_block(*parts)
     check_gitignore(lock)
+    specs = check_specs()
     note = check_history(lock)
     if problems:
         print("kit-check: FAIL (%d)" % len(problems))
         print("\n".join("  - " + p for p in problems))
         return 1
-    print("kit-check: OK (agent-kit v%s, profile %s, %d managed files; %s)"
-          % (lock["version"], lock["profile"], len(lock["files"]), note))
+    print("kit-check: OK (agent-kit v%s, profile %s, %d managed files, %d specs; %s)"
+          % (lock["version"], lock["profile"], len(lock["files"]), specs, note))
     return 0
 
 
