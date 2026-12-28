@@ -41,8 +41,8 @@ CRITERION_RE = re.compile(r"^ {0,3}\|\s*КП-([0-9]+)\s*\|")
 # The lookbehind leaves out URLs and paths of other repositories.
 DOC_LINK_RE = r"(?<![\w/.-])%s/[^\s`,;()\[\]]+\.md"
 SPEC_MARK_RE = re.compile(r"^(# Спека\b|- Статус:)")
-# A plan may write the line as a list item, a task item or in bold.
-PLAN_SPEC_LINE_RE = re.compile(r"^\s*(?:[-*+] +(?:\[[ xX]\] +)?)?(?:\*\*)?Спека(?:\*\*)?:(?:\*\*)? ")
+# A plan may write the line as a list item, a task item or in bold; four spaces of indent are code.
+PLAN_SPEC_LINE_RE = re.compile(r"^ {0,3}(?:[-*+] +(?:\[[ xX]\] +)?)?(?:\*\*)?Спека(?:\*\*)?:(?:\*\*)? ")
 SPEC_LINK_RE, PLAN_LINK_RE = re.compile(DOC_LINK_RE % SPECS_DIR), re.compile(DOC_LINK_RE % PLANS_DIR)
 GI_BEGIN, GI_END = "# agent-kit:gitignore begin", "# agent-kit:gitignore end"
 problems = []
