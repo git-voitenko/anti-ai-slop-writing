@@ -13,6 +13,12 @@ if they drift.
 - CONTRIBUTING: a section on how a pull request lands (required checks
   `verify` and `agent-review`, merge commits only).
 
+### Fixed
+
+- CONTRIBUTING and `docs/adding-a-language.md` now list every step the checks
+  require, including `npm run sync:codex-plugin`, the script registrations and
+  the version in `.codex-plugin/plugin.json`.
+
 ### Changed
 
 - The repository now lives at `git-voitenko/anti-ai-slop-writing`: install with
